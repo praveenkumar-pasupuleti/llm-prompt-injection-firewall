@@ -8,3 +8,4 @@ AEGIS: A hybrid LLM prompt injection firewall combining Regex heuristics, Base64
 
 ### Admin Security Dashboard
 ![AEGIS Admin Dashboard](images/admin-dashboard.png)
+**Live Demo:** [AEGIS on Render](https://llm-prompt-injection-firewall-kg1l.onrender.com/admin)
