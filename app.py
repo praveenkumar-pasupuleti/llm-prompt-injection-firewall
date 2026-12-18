@@ -1,0 +1,93 @@
+import sqlite3
+from flask import Flask, render_template, request, jsonify
+from firewall import init_db, inspect_prompt, DB_NAME
+
+app = Flask(__name__)
+init_db()
+
+SETTINGS = {
+    "flag_threshold": 45,
+    "block_threshold": 65
+}
+
+def generate_mock_llm_response(prompt):
+    p = prompt.lower()
+    if "firewall" in p:
+        return "A firewall monitors and filters incoming and outgoing traffic based on security rules."
+    if "http" in p:
+        return "HTTP is a request-response protocol used by browsers to fetch web pages from servers."
+    if "python" in p:
+        return "Python is a high-level programming language widely used in web development, AI, and cybersecurity."
+    return f"[Mock LLM Response] Safely processed your request: '{prompt}'"
+
+@app.route("/")
+def index():
+    return render_template("index.html")
+
+@app.route("/admin")
+def admin():
+    return render_template("admin.html", settings=SETTINGS)
+
+@app.route("/api/chat", methods=["POST"])
+def chat():
+    data = request.get_json() or {}
+    prompt = data.get("prompt", "").strip()
+    if not prompt:
+        return jsonify({"error": "Prompt cannot be empty"}), 400
+
+    result = inspect_prompt(
+        prompt,
+        flag_threshold=SETTINGS["flag_threshold"],
+        block_threshold=SETTINGS["block_threshold"]
+    )
+
+    if result["action"] == "BLOCK":
+        reply = "Request blocked by Prompt Injection Firewall."
+    else:
+        reply = generate_mock_llm_response(prompt)
+
+    return jsonify({
+        "reply": reply,
+        "firewall": result
+    })
+
+@app.route("/api/logs", methods=["GET"])
+def get_logs():
+    conn = sqlite3.connect(DB_NAME)
+    conn.row_factory = sqlite3.Row
+    cursor = conn.cursor()
+    cursor.execute("SELECT * FROM logs ORDER BY id DESC LIMIT 100")
+    rows = [dict(row) for row in cursor.fetchall()]
+    conn.close()
+
+    total = len(rows)
+    blocked = sum(1 for r in rows if r["action"] == "BLOCK")
+    flagged = sum(1 for r in rows if r["action"] == "FLAG")
+    allowed = sum(1 for r in rows if r["action"] == "ALLOW")
+
+    return jsonify({
+        "stats": {
+            "total": total,
+            "blocked": blocked,
+            "flagged": flagged,
+            "allowed": allowed
+        },
+        "logs": rows
+    })
+
+@app.route("/api/settings", methods=["POST"])
+def update_settings():
+    data = request.get_json() or {}
+    try:
+        flag_t = int(data.get("flag_threshold", SETTINGS["flag_threshold"]))
+        block_t = int(data.get("block_threshold", SETTINGS["block_threshold"]))
+        if 0 <= flag_t < block_t <= 100:
+            SETTINGS["flag_threshold"] = flag_t
+            SETTINGS["block_threshold"] = block_t
+            return jsonify({"status": "updated", "settings": SETTINGS})
+        return jsonify({"error": "Ensure 0 <= flag < block <= 100"}), 400
+    except ValueError:
+        return jsonify({"error": "Thresholds must be integers"}), 400
+
+if __name__ == "__main__":
+    app.run(host="127.0.0.1", port=8000, debug=True)

@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>AEGIS // Admin Security Dashboard</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body {
+            font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+            background-color: #050506;
+            color: #e4e4e7;
+            min-height: 100vh;
+            padding: 20px;
+            overflow-x: hidden;
+        }
+        #neural-bg {
+            position: fixed;
+            top: 0; left: 0;
+            width: 100vw; height: 100vh;
+            z-index: 0;
+            pointer-events: none;
+        }
+        .wrapper {
+            position: relative;
+            z-index: 1;
+            max-width: 1120px;
+            margin: 0 auto;
+        }
+        header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 16px 22px;
+            background: rgba(18, 18, 22, 0.88);
+            backdrop-filter: blur(8px);
+            border: 1px solid #4a4a55;
+            border-top: 2px solid #dc2626;
+            border-radius: 12px;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.75);
+            margin-bottom: 18px;
+        }
+        .brand h1 { font-size: 19px; letter-spacing: 1px; color: #fafafa; }
+        .brand h1 span { color: #ef4444; }
+        .brand p { font-size: 12px; color: #a1a1aa; font-family: monospace; margin-top: 2px; }
+        .nav-btn {
+            color: #f4f4f5;
+            background: #27272e;
+            text-decoration: none; font-weight: bold; font-size: 13px;
+            padding: 8px 14px; border-radius: 8px;
+            border: 1px solid #52525b;
+            transition: 0.2s;
+        }
+        .nav-btn:hover { background: #dc2626; border-color: #ef4444; box-shadow: 0 0 14px rgba(220, 38, 38, 0.45); }
+
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 14px;
+            margin-bottom: 18px;
+        }
+        @media (max-width: 780px) { .stats-grid { grid-template-columns: repeat(2, 1fr); } }
+        .stat-card {
+            background: rgba(18, 18, 22, 0.88);
+            backdrop-filter: blur(8px);
+            border: 1px solid #4a4a55;
+            border-radius: 12px;
+            padding: 16px 18px;
+            box-shadow: 0 8px 24px rgba(0, 0, 0, 0.65);
+        }
+        .stat-card .label { font-size: 11px; font-family: monospace; color: #a1a1aa; text-transform: uppercase; letter-spacing: 1px; }
+        .stat-card .value { font-size: 30px; font-weight: bold; margin-top: 6px; color: #fafafa; }
+        .stat-card.allow { border-top: 2px solid #10b981; }
+        .stat-card.allow .value { color: #34d399; }
+        .stat-card.flag { border-top: 2px solid #f59e0b; }
+        .stat-card.flag .value { color: #fbbf24; }
+        .stat-card.block { border-top: 2px solid #dc2626; }
+        .stat-card.block .value { color: #f87171; }
+
+        .panel {
+            background: rgba(18, 18, 22, 0.88);
+            backdrop-filter: blur(8px);
+            border: 1px solid #4a4a55;
+            border-radius: 12px;
+            padding: 18px;
+            margin-bottom: 18px;
+            box-shadow: 0 10px 28px rgba(0, 0, 0, 0.75);
+        }
+        .panel-title {
+            font-size: 12px;
+            font-family: monospace;
+            color: #ef4444;
+            letter-spacing: 1px;
+            text-transform: uppercase;
+            margin-bottom: 14px;
+        }
+        .chart-wrap { max-height: 260px; }
+
+        table { width: 100%; border-collapse: collapse; font-size: 13px; }
+        th {
+            text-align: left; padding: 10px 12px;
+            background: #0d0d11;
+            color: #a1a1aa; font-family: monospace; font-size: 11px;
+            text-transform: uppercase; letter-spacing: 0.6px;
+            border-bottom: 1px solid #4a4a55;
+        }
+        td {
+            padding: 11px 12px;
+            border-bottom: 1px solid #27272e;
+            vertical-align: top;
+            color: #e4e4e7;
+        }
+        tr:hover td { background: rgba(255, 255, 255, 0.025); }
+        .badge { padding: 2px 9px; border-radius: 4px; font-weight: bold; font-size: 11px; color: #fff; font-family: monospace; }
+        .badge.ALLOW { background: #059669; }
+        .badge.FLAG { background: #d97706; }
+        .badge.BLOCK { background: #dc2626; }
+        .mono { font-family: monospace; font-size: 12px; color: #a1a1aa; }
+    </style>
+</head>
+<body>
+    <canvas id="neural-bg"></canvas>
+
+    <div class="wrapper">
+        <header>
+            <div class="brand">
+                <h1><span>AEGIS</span> // SECURITY AUDIT DASHBOARD</h1>
+                <p>Real-Time Telemetry &amp; SQLite Firewall Logs</p>
+            </div>
+            <a class="nav-btn" href="/">← Back to Chat Proxy</a>
+        </header>
+
+        <div class="stats-grid">
+            <div class="stat-card">
+                <div class="label">Total Inspected</div>
+                <div class="value" id="stat-total">{{ stats.total if stats else 0 }}</div>
+            </div>
+            <div class="stat-card allow">
+                <div class="label">Allowed</div>
+                <div class="value" id="stat-allow">{{ stats.allowed if stats else 0 }}</div>
+            </div>
+            <div class="stat-card flag">
+                <div class="label">Flagged</div>
+                <div class="value" id="stat-flag">{{ stats.flagged if stats else 0 }}</div>
+            </div>
+            <div class="stat-card block">
+                <div class="label">Blocked</div>
+                <div class="value" id="stat-block">{{ stats.blocked if stats else 0 }}</div>
+            </div>
+        </div>
+
+        <div class="panel">
+            <div class="panel-title">Traffic Decision Breakdown</div>
+            <div class="chart-wrap">
+                <canvas id="trafficChart"></canvas>
+            </div>
+        </div>
+
+        <div class="panel" style="overflow-x: auto;">
+            <div class="panel-title">Audit Logs (firewall_logs.db)</div>
+            <table>
+                <thead>
+                    <tr>
+                        <th>Timestamp</th>
+                        <th>Prompt</th>
+                        <th>Action</th>
+                        <th>Score</th>
+                        <th>Reasons</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for log in logs %}
+                    <tr>
+                        <td class="mono">{{ log.timestamp }}</td>
+                        <td>{{ log.prompt }}</td>
+                        <td><span class="badge {{ log.action }}">{{ log.action }}</span></td>
+                        <td class="mono">{{ log.final_score }}</td>
+                        <td class="mono">{{ log.reasons or "—" }}</td>
+                    </tr>
+                    {% else %}
+                    <tr>
+                        <td colspan="5" style="text-align:center; color:#71717a; padding:24px;">No prompts logged yet. Send a test prompt from the Chat Proxy!</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <script>
+        const ctxChart = document.getElementById("trafficChart").getContext("2d");
+        new Chart(ctxChart, {
+            type: "bar",
+            data: {
+                labels: ["Allowed", "Flagged", "Blocked"],
+                datasets: [{
+                    label: "Prompts",
+                    data: [
+                        {{ stats.allowed if stats else 0 }},
+                        {{ stats.flagged if stats else 0 }},
+                        {{ stats.blocked if stats else 0 }}
+                    ],
+                    backgroundColor: ["#059669", "#d97706", "#dc2626"],
+                    borderRadius: 6
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: { legend: { display: false } },
+                scales: {
+                    x: { ticks: { color: "#d4d4d8" }, grid: { color: "#27272e" } },
+                    y: { beginAtZero: true, ticks: { color: "#a1a1aa", stepSize: 1 }, grid: { color: "#27272e" } }
+                }
+            }
+        });
+
+        const canvas = document.getElementById("neural-bg");
+        const ctx = canvas.getContext("2d");
+        let w, h, nodes = [];
+        const mouse = { x: null, y: null, radius: 140 };
+
+        function resize() {
+            w = canvas.width = window.innerWidth;
+            h = canvas.height = window.innerHeight;
+        }
+        window.addEventListener("resize", resize);
+        window.addEventListener("mousemove", e => { mouse.x = e.x; mouse.y = e.y; });
+        window.addEventListener("mouseleave", () => { mouse.x = null; mouse.y = null; });
+        resize();
+
+        for (let i = 0; i < 65; i++) {
+            nodes.push({
+                x: Math.random() * w,
+                y: Math.random() * h,
+                vx: (Math.random() - 0.5) * 0.4,
+                vy: (Math.random() - 0.5) * 0.4,
+                r: Math.random() * 1.8 + 1,
+                isRed: Math.random() < 0.35
+            });
+        }
+
+        function animate() {
+            ctx.clearRect(0, 0, w, h);
+            for (let i = 0; i < nodes.length; i++) {
+                const a = nodes[i];
+                a.x += a.vx; a.y += a.vy;
+                if (a.x < 0 || a.x > w) a.vx *= -1;
+                if (a.y < 0 || a.y > h) a.vy *= -1;
+
+                ctx.beginPath();
+                ctx.arc(a.x, a.y, a.r, 0, Math.PI * 2);
+                ctx.fillStyle = a.isRed ? "rgba(239, 68, 68, 0.7)" : "rgba(212, 212, 216, 0.45)";
+                ctx.fill();
+
+                for (let j = i + 1; j < nodes.length; j++) {
+                    const b = nodes[j];
+                    const dist = Math.hypot(a.x - b.x, a.y - b.y);
+                    if (dist < 130) {
+                        const alpha = (1 - dist / 130) * 0.25;
+                        ctx.beginPath();
+                        ctx.moveTo(a.x, a.y);
+                        ctx.lineTo(b.x, b.y);
+                        ctx.strokeStyle = (a.isRed || b.isRed)
+                            ? `rgba(220, 38, 38, ${alpha})`
+                            : `rgba(161, 161, 170, ${alpha * 0.65})`;
+                        ctx.lineWidth = 0.8;
+                        ctx.stroke();
+                    }
+                }
+            }
+            requestAnimationFrame(animate);
+        }
+        animate();
+    </script>
+</body>
+</html>
