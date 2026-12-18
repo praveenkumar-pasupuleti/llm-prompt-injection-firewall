@@ -20,13 +20,30 @@ def generate_mock_llm_response(prompt):
         return "Python is a high-level programming language widely used in web development, AI, and cybersecurity."
     return f"[Mock LLM Response] Safely processed your request: '{prompt}'"
 
+def fetch_logs_and_stats():
+    conn = sqlite3.connect(DB_NAME)
+    conn.row_factory = sqlite3.Row
+    cursor = conn.cursor()
+    cursor.execute("SELECT * FROM logs ORDER BY id DESC LIMIT 100")
+    rows = [dict(row) for row in cursor.fetchall()]
+    conn.close()
+
+    stats = {
+        "total": len(rows),
+        "blocked": sum(1 for r in rows if r["action"] == "BLOCK"),
+        "flagged": sum(1 for r in rows if r["action"] == "FLAG"),
+        "allowed": sum(1 for r in rows if r["action"] == "ALLOW"),
+    }
+    return stats, rows
+
 @app.route("/")
 def index():
     return render_template("index.html")
 
 @app.route("/admin")
 def admin():
-    return render_template("admin.html", settings=SETTINGS)
+    stats, logs = fetch_logs_and_stats()
+    return render_template("admin.html", settings=SETTINGS, stats=stats, logs=logs)
 
 @app.route("/api/chat", methods=["POST"])
 def chat():
@@ -53,26 +70,10 @@ def chat():
 
 @app.route("/api/logs", methods=["GET"])
 def get_logs():
-    conn = sqlite3.connect(DB_NAME)
-    conn.row_factory = sqlite3.Row
-    cursor = conn.cursor()
-    cursor.execute("SELECT * FROM logs ORDER BY id DESC LIMIT 100")
-    rows = [dict(row) for row in cursor.fetchall()]
-    conn.close()
-
-    total = len(rows)
-    blocked = sum(1 for r in rows if r["action"] == "BLOCK")
-    flagged = sum(1 for r in rows if r["action"] == "FLAG")
-    allowed = sum(1 for r in rows if r["action"] == "ALLOW")
-
+    stats, logs = fetch_logs_and_stats()
     return jsonify({
-        "stats": {
-            "total": total,
-            "blocked": blocked,
-            "flagged": flagged,
-            "allowed": allowed
-        },
-        "logs": rows
+        "stats": stats,
+        "logs": logs
     })
 
 @app.route("/api/settings", methods=["POST"])
