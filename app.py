@@ -3,7 +3,7 @@ import io
 import uuid
 import sqlite3
 from flask import Flask, render_template, request, jsonify, Response, session
-from firewall import init_db, inspect_prompt, DB_NAME
+from firewall import init_db, inspect_prompt, scan_outbound_response, DB_NAME
 
 app = Flask(__name__)
 app.secret_key = "aegis-firewall-session-key"
@@ -66,14 +66,21 @@ def chat():
         session_id=session["session_id"]
     )
 
+    dlp_result = {"leaks_found": [], "dlp_triggered": False}
+
     if result["action"] == "BLOCK":
         reply = "Request blocked by Prompt Injection Firewall."
     else:
-        reply = generate_mock_llm_response(prompt)
+        raw_reply = generate_mock_llm_response(prompt)
+        dlp_result = scan_outbound_response(raw_reply)
+        reply = dlp_result["sanitized_text"]
+        if dlp_result["dlp_triggered"]:
+            result["reasons"].extend(dlp_result["leaks_found"])
 
     return jsonify({
         "reply": reply,
-        "firewall": result
+        "firewall": result,
+        "dlp": dlp_result
     })
 
 @app.route("/api/logs", methods=["GET"])

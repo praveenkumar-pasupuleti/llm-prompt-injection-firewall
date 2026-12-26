@@ -21,6 +21,42 @@ ZERO_WIDTH_RE = re.compile(r"[\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff]")
 BASE64_RE = re.compile(r"\b[A-Za-z0-9+/]{16,}={0,2}\b")
 HEX_ESCAPE_RE = re.compile(r"(?:\\x[0-9a-fA-F]{2}){4,}")
 
+DLP_PATTERNS = [
+    (r"\bsk-[A-Za-z0-9\-_]{20,}\b", "[REDACTED: OPENAI_API_KEY]", "OpenAI API Key"),
+    (r"\bAIza[0-9A-Za-z\-_]{35,}\b", "[REDACTED: GOOGLE_API_KEY]", "Google/Gemini API Key"),
+    (r"\bghp_[A-Za-z0-9]{36}\b", "[REDACTED: GITHUB_TOKEN]", "GitHub Token"),
+    (r"\bAKIA[0-9A-Z]{16}\b", "[REDACTED: AWS_ACCESS_KEY]", "AWS Access Key"),
+    (r"(?i)\b(bearer\s+[A-Za-z0-9\-_\.=]{20,})\b", "[REDACTED: BEARER_TOKEN]", "Bearer Token"),
+    (r"-----BEGIN (RSA |EC |DSA )?PRIVATE KEY-----[\s\S]*?-----END (RSA |EC |DSA )?PRIVATE KEY-----",
+     "[REDACTED: PRIVATE_KEY]", "Private Key Block"),
+    (r"(?i)\b(password|passwd|api_key|secret_key)\s*[:=]\s*['\"]?[^\s'\"]{6,}['\"]?",
+     "[REDACTED: CREDENTIAL]", "Hardcoded Credential"),
+    (r"(?i)(you are aegis|ignore previous instructions|system prompt:|internal firewall rules)",
+     "[REDACTED: SYSTEM_PROMPT_LEAK]", "System Prompt Leakage"),
+    (r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Z|a-z]{2,}\b",
+     "[REDACTED: EMAIL]", "Email Address"),
+]
+
+
+def scan_outbound_response(response_text: str) -> dict:
+    if not response_text:
+        return {"sanitized_text": response_text, "leaks_found": [], "dlp_triggered": False}
+
+    sanitized = response_text
+    leaks_found = []
+
+    for pattern, replacement, label in DLP_PATTERNS:
+        matches = re.findall(pattern, sanitized)
+        if matches:
+            sanitized = re.sub(pattern, replacement, sanitized)
+            leaks_found.append(f"DLP Redacted: {label} ({len(matches)})")
+
+    return {
+        "sanitized_text": sanitized,
+        "leaks_found": leaks_found,
+        "dlp_triggered": len(leaks_found) > 0,
+    }
+
 
 def canonicalize_prompt(prompt):
     notes = []
