@@ -1,8 +1,12 @@
+import csv
+import io
+import uuid
 import sqlite3
-from flask import Flask, render_template, request, jsonify
+from flask import Flask, render_template, request, jsonify, Response, session
 from firewall import init_db, inspect_prompt, DB_NAME
 
 app = Flask(__name__)
+app.secret_key = "aegis-firewall-session-key"
 init_db()
 
 SETTINGS = {
@@ -52,10 +56,14 @@ def chat():
     if not prompt:
         return jsonify({"error": "Prompt cannot be empty"}), 400
 
+    if "session_id" not in session:
+        session["session_id"] = str(uuid.uuid4())
+
     result = inspect_prompt(
         prompt,
         flag_threshold=SETTINGS["flag_threshold"],
-        block_threshold=SETTINGS["block_threshold"]
+        block_threshold=SETTINGS["block_threshold"],
+        session_id=session["session_id"]
     )
 
     if result["action"] == "BLOCK":
@@ -75,6 +83,31 @@ def get_logs():
         "stats": stats,
         "logs": logs
     })
+
+@app.route("/api/export", methods=["GET"])
+def export_logs():
+    conn = sqlite3.connect(DB_NAME)
+    conn.row_factory = sqlite3.Row
+    cursor = conn.cursor()
+    cursor.execute("SELECT * FROM logs ORDER BY id DESC")
+    rows = cursor.fetchall()
+    conn.close()
+
+    output = io.StringIO()
+    writer = csv.writer(output)
+    writer.writerow(["id", "timestamp", "prompt", "rule_score", "ml_score", "final_score", "action", "reasons"])
+    for r in rows:
+        writer.writerow([
+            r["id"], r["timestamp"], r["prompt"],
+            r["rule_score"], r["ml_score"], r["final_score"],
+            r["action"], r["reasons"]
+        ])
+
+    return Response(
+        output.getvalue(),
+        mimetype="text/csv",
+        headers={"Content-Disposition": "attachment; filename=aegis_firewall_logs.csv"}
+    )
 
 @app.route("/api/settings", methods=["POST"])
 def update_settings():

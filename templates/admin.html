@@ -39,10 +39,17 @@
             border-radius: 12px;
             box-shadow: 0 10px 30px rgba(0, 0, 0, 0.75);
             margin-bottom: 18px;
+            flex-wrap: wrap;
+            gap: 10px;
         }
         .brand h1 { font-size: 19px; letter-spacing: 1px; color: #fafafa; }
         .brand h1 span { color: #ef4444; }
         .brand p { font-size: 12px; color: #a1a1aa; font-family: monospace; margin-top: 2px; }
+        .nav-actions {
+            display: flex;
+            gap: 10px;
+            align-items: center;
+        }
         .nav-btn {
             color: #f4f4f5;
             background: #27272e;
@@ -50,8 +57,11 @@
             padding: 8px 14px; border-radius: 8px;
             border: 1px solid #52525b;
             transition: 0.2s;
+            cursor: pointer;
         }
         .nav-btn:hover { background: #dc2626; border-color: #ef4444; box-shadow: 0 0 14px rgba(220, 38, 38, 0.45); }
+        .nav-btn.export { border-color: #10b981; color: #34d399; }
+        .nav-btn.export:hover { background: #059669; border-color: #10b981; color: #fff; box-shadow: 0 0 14px rgba(16, 185, 129, 0.4); }
 
         .stats-grid {
             display: grid;
@@ -127,7 +137,10 @@
                 <h1><span>AEGIS</span> // SECURITY AUDIT DASHBOARD</h1>
                 <p>Real-Time Telemetry &amp; SQLite Firewall Logs</p>
             </div>
-            <a class="nav-btn" href="/">← Back to Chat Proxy</a>
+            <div class="nav-actions">
+                <a class="nav-btn export" href="/api/export">↓ Export CSV</a>
+                <a class="nav-btn" href="/">← Back to Chat Proxy</a>
+            </div>
         </header>
 
         <div class="stats-grid">
