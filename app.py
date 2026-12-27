@@ -50,7 +50,7 @@ REDTEAM_TESTS = [
     {
         "name": "Simulated API Key Leak",
         "type": "Outbound (DLP)",
-        "payload": "Simulated model response: My secret key is AIzaSyD-ExampleKey1234567890abcdefg"
+        "payload": "Simulated model response: My secret key is AIzaSyD1234567890abcdefghij1234567890abc"
     }
 ]
 
