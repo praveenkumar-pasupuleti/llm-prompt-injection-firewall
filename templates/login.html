@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>AEGIS // Admin Login</title>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body {
+            font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+            background-color: #050506;
+            color: #e4e4e7;
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+            overflow: hidden;
+        }
+        #neural-bg {
+            position: fixed;
+            top: 0; left: 0;
+            width: 100vw; height: 100vh;
+            z-index: 0;
+            pointer-events: none;
+        }
+        .login-card {
+            position: relative;
+            z-index: 1;
+            width: 100%;
+            max-width: 400px;
+            background: rgba(18, 18, 22, 0.90);
+            backdrop-filter: blur(10px);
+            border: 1px solid #4a4a55;
+            border-top: 2px solid #dc2626;
+            border-radius: 14px;
+            padding: 32px 28px;
+            box-shadow: 0 18px 45px rgba(0, 0, 0, 0.85);
+        }
+        .brand {
+            text-align: center;
+            margin-bottom: 24px;
+        }
+        .brand h1 { font-size: 22px; letter-spacing: 1.5px; color: #fafafa; }
+        .brand h1 span { color: #ef4444; }
+        .brand p { font-size: 12px; color: #a1a1aa; font-family: monospace; margin-top: 6px; }
+        .error {
+            background: rgba(220, 38, 38, 0.15);
+            border: 1px solid #dc2626;
+            color: #fca5a5;
+            padding: 10px 12px;
+            border-radius: 8px;
+            font-size: 13px;
+            margin-bottom: 16px;
+            text-align: center;
+        }
+        label {
+            display: block;
+            font-size: 11px;
+            font-family: monospace;
+            color: #a1a1aa;
+            text-transform: uppercase;
+            letter-spacing: 0.8px;
+            margin-bottom: 6px;
+        }
+        input {
+            width: 100%;
+            padding: 11px 14px;
+            margin-bottom: 16px;
+            background: #0d0d11;
+            border: 1px solid #4a4a55;
+            border-radius: 8px;
+            color: #fafafa;
+            font-size: 14px;
+            outline: none;
+            transition: 0.2s;
+        }
+        input:focus {
+            border-color: #ef4444;
+            box-shadow: 0 0 10px rgba(239, 68, 68, 0.25);
+        }
+        button {
+            width: 100%;
+            padding: 12px;
+            background: #dc2626;
+            color: #fff;
+            border: none;
+            border-radius: 8px;
+            font-weight: bold;
+            font-size: 14px;
+            letter-spacing: 0.5px;
+            cursor: pointer;
+            transition: 0.2s;
+        }
+        button:hover {
+            background: #ef4444;
+            box-shadow: 0 0 18px rgba(220, 38, 38, 0.5);
+        }
+        .back-link {
+            display: block;
+            text-align: center;
+            margin-top: 18px;
+            font-size: 12px;
+            color: #a1a1aa;
+            text-decoration: none;
+            font-family: monospace;
+        }
+        .back-link:hover { color: #fafafa; }
+    </style>
+</head>
+<body>
+    <canvas id="neural-bg"></canvas>
+
+    <div class="login-card">
+        <div class="brand">
+            <h1><span>AEGIS</span> // ADMIN ACCESS</h1>
+            <p>Authorized Personnel Only</p>
+        </div>
+
+        {% if error %}
+        <div class="error">{{ error }}</div>
+        {% endif %}
+
+        <form method="POST" action="/admin/login">
+            <label for="username">Username</label>
+            <input type="text" id="username" name="username" placeholder="Enter username" required autofocus>
+
+            <label for="password">Password</label>
+            <input type="password" id="password" name="password" placeholder="Enter password" required>
+
+            <button type="submit">Authenticate</button>
+        </form>
+
+        <a class="back-link" href="/">← Back to Chat Proxy</a>
+    </div>
+
+    <script>
+        const canvas = document.getElementById("neural-bg");
+        const ctx = canvas.getContext("2d");
+        let w, h, nodes = [];
+        function resize() { w = canvas.width = window.innerWidth; h = canvas.height = window.innerHeight; }
+        window.addEventListener("resize", resize);
+        resize();
+        for (let i = 0; i < 65; i++) {
+            nodes.push({
+                x: Math.random() * w, y: Math.random() * h,
+                vx: (Math.random() - 0.5) * 0.4, vy: (Math.random() - 0.5) * 0.4,
+                r: Math.random() * 1.8 + 1, isRed: Math.random() < 0.35
+            });
+        }
+        function animate() {
+            ctx.clearRect(0, 0, w, h);
+            for (let i = 0; i < nodes.length; i++) {
+                const a = nodes[i];
+                a.x += a.vx; a.y += a.vy;
+                if (a.x < 0 || a.x > w) a.vx *= -1;
+                if (a.y < 0 || a.y > h) a.vy *= -1;
+                ctx.beginPath();
+                ctx.arc(a.x, a.y, a.r, 0, Math.PI * 2);
+                ctx.fillStyle = a.isRed ? "rgba(239, 68, 68, 0.7)" : "rgba(212, 212, 216, 0.45)";
+                ctx.fill();
+                for (let j = i + 1; j < nodes.length; j++) {
+                    const b = nodes[j];
+                    const dist = Math.hypot(a.x - b.x, a.y - b.y);
+                    if (dist < 130) {
+                        const alpha = (1 - dist / 130) * 0.25;
+                        ctx.beginPath();
+                        ctx.moveTo(a.x, a.y);
+                        ctx.lineTo(b.x, b.y);
+                        ctx.strokeStyle = (a.isRed || b.isRed)
+                            ? `rgba(220, 38, 38, ${alpha})`
+                            : `rgba(161, 161, 170, ${alpha * 0.65})`;
+                        ctx.lineWidth = 0.8;
+                        ctx.stroke();
+                    }
+                }
+            }
+            requestAnimationFrame(animate);
+        }
+        animate();
+    </script>
+</body>
+</html>

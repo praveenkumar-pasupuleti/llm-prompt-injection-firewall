@@ -6,7 +6,7 @@ import uuid
 import sqlite3
 from collections import defaultdict
 from functools import wraps
-from flask import Flask, render_template, request, jsonify, Response, session
+from flask import Flask, render_template, request, jsonify, Response, session, redirect, url_for
 from firewall import init_db, inspect_prompt, scan_outbound_response, DB_NAME
 
 app = Flask(__name__)
@@ -47,14 +47,11 @@ def is_rate_limited(client_ip):
 def requires_admin_auth(f):
     @wraps(f)
     def decorated(*args, **kwargs):
-        auth = request.authorization
-        if not auth or auth.username != ADMIN_USER or auth.password != ADMIN_PASS:
-            return Response(
-                "Authentication required.",
-                401,
-                {"WWW-Authenticate": 'Basic realm="AEGIS Admin"'}
-            )
-        return f(*args, **kwargs)
+        if session.get("is_admin"):
+            return f(*args, **kwargs)
+        if request.path.startswith("/api/"):
+            return jsonify({"error": "Authentication required"}), 401
+        return redirect(url_for("admin_login"))
     return decorated
 
 def generate_mock_llm_response(prompt):
@@ -86,6 +83,25 @@ def fetch_logs_and_stats():
 @app.route("/")
 def index():
     return render_template("index.html")
+
+@app.route("/admin/login", methods=["GET", "POST"])
+def admin_login():
+    if session.get("is_admin"):
+        return redirect(url_for("admin"))
+    error = None
+    if request.method == "POST":
+        username = request.form.get("username", "")
+        password = request.form.get("password", "")
+        if username == ADMIN_USER and password == ADMIN_PASS:
+            session["is_admin"] = True
+            return redirect(url_for("admin"))
+        error = "Invalid username or password."
+    return render_template("login.html", error=error)
+
+@app.route("/admin/logout")
+def admin_logout():
+    session.pop("is_admin", None)
+    return redirect(url_for("index"))
 
 @app.route("/admin")
 @requires_admin_auth
