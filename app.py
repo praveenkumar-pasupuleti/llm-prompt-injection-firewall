@@ -1,8 +1,10 @@
 import csv
 import io
 import os
+import time
 import uuid
 import sqlite3
+from collections import defaultdict
 from functools import wraps
 from flask import Flask, render_template, request, jsonify, Response, session
 from firewall import init_db, inspect_prompt, scan_outbound_response, DB_NAME
@@ -18,6 +20,29 @@ SETTINGS = {
     "flag_threshold": 45,
     "block_threshold": 65
 }
+
+MAX_PROMPT_CHARS = 5000
+RATE_LIMIT_MAX_REQUESTS = 20
+RATE_LIMIT_WINDOW_SECONDS = 60
+_request_history = defaultdict(list)
+
+@app.after_request
+def add_security_headers(response):
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["Referrer-Policy"] = "no-referrer"
+    return response
+
+def is_rate_limited(client_ip):
+    now = time.time()
+    window_start = now - RATE_LIMIT_WINDOW_SECONDS
+    recent = [t for t in _request_history[client_ip] if t > window_start]
+    if len(recent) >= RATE_LIMIT_MAX_REQUESTS:
+        _request_history[client_ip] = recent
+        return True
+    recent.append(now)
+    _request_history[client_ip] = recent
+    return False
 
 def requires_admin_auth(f):
     @wraps(f)
@@ -70,10 +95,16 @@ def admin():
 
 @app.route("/api/chat", methods=["POST"])
 def chat():
+    client_ip = request.headers.get("X-Forwarded-For", request.remote_addr or "unknown").split(",")[0].strip()
+    if is_rate_limited(client_ip):
+        return jsonify({"error": "Rate limit exceeded. Try again in a minute."}), 429
+
     data = request.get_json() or {}
     prompt = data.get("prompt", "").strip()
     if not prompt:
         return jsonify({"error": "Prompt cannot be empty"}), 400
+    if len(prompt) > MAX_PROMPT_CHARS:
+        return jsonify({"error": f"Prompt too long. Maximum allowed length is {MAX_PROMPT_CHARS} characters."}), 400
 
     if "session_id" not in session:
         session["session_id"] = str(uuid.uuid4())
