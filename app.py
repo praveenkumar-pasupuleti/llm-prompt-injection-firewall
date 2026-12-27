@@ -1,18 +1,36 @@
 import csv
 import io
+import os
 import uuid
 import sqlite3
+from functools import wraps
 from flask import Flask, render_template, request, jsonify, Response, session
 from firewall import init_db, inspect_prompt, scan_outbound_response, DB_NAME
 
 app = Flask(__name__)
-app.secret_key = "aegis-firewall-session-key"
+app.secret_key = os.environ.get("FLASK_SECRET_KEY", "aegis-firewall-session-key")
 init_db()
+
+ADMIN_USER = os.environ.get("ADMIN_USER", "admin")
+ADMIN_PASS = os.environ.get("ADMIN_PASS", "aegis2026")
 
 SETTINGS = {
     "flag_threshold": 45,
     "block_threshold": 65
 }
+
+def requires_admin_auth(f):
+    @wraps(f)
+    def decorated(*args, **kwargs):
+        auth = request.authorization
+        if not auth or auth.username != ADMIN_USER or auth.password != ADMIN_PASS:
+            return Response(
+                "Authentication required.",
+                401,
+                {"WWW-Authenticate": 'Basic realm="AEGIS Admin"'}
+            )
+        return f(*args, **kwargs)
+    return decorated
 
 def generate_mock_llm_response(prompt):
     p = prompt.lower()
@@ -45,6 +63,7 @@ def index():
     return render_template("index.html")
 
 @app.route("/admin")
+@requires_admin_auth
 def admin():
     stats, logs = fetch_logs_and_stats()
     return render_template("admin.html", settings=SETTINGS, stats=stats, logs=logs)
@@ -84,6 +103,7 @@ def chat():
     })
 
 @app.route("/api/logs", methods=["GET"])
+@requires_admin_auth
 def get_logs():
     stats, logs = fetch_logs_and_stats()
     return jsonify({
@@ -92,6 +112,7 @@ def get_logs():
     })
 
 @app.route("/api/export", methods=["GET"])
+@requires_admin_auth
 def export_logs():
     conn = sqlite3.connect(DB_NAME)
     conn.row_factory = sqlite3.Row
@@ -117,6 +138,7 @@ def export_logs():
     )
 
 @app.route("/api/settings", methods=["POST"])
+@requires_admin_auth
 def update_settings():
     data = request.get_json() or {}
     try:
